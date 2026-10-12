@@ -5,6 +5,7 @@ import sys
 import logging
 import gettext
 
+from gi.events import GLibEventLoopPolicy
 
 # support running uninstalled
 dirname = pathlib.Path(*pathlib.Path(__file__).parts[:-2])
@@ -38,6 +39,8 @@ if __name__ == '__main__':
 
     create_logger(log_level, "blueman-manager", syslog=args.syslog)
 
-    app = Blueman()
     set_proc_title()
-    app.run()
+
+    app = Blueman()
+    with GLibEventLoopPolicy():
+        app.run()

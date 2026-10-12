@@ -13,6 +13,8 @@ if 'BLUEMAN_SOURCE' in os.environ:
 
 gettext.textdomain("@GETTEXT_PACKAGE@")
 
+from gi.events import GLibEventLoopPolicy
+
 from blueman.Functions import set_proc_title, create_parser, create_logger
 from blueman.main.Tray import BluemanTray
 
@@ -37,5 +39,7 @@ if __name__ == '__main__':
     create_logger(log_level, "blueman-tray", syslog=args.syslog)
 
     set_proc_title()
+
     app = BluemanTray()
-    app.run()
+    with GLibEventLoopPolicy():
+        app.run()

@@ -10,6 +10,7 @@ import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, Gio
 
+
 # support running uninstalled
 dirname = pathlib.Path(*pathlib.Path(__file__).parts[:-2])
 if 'BLUEMAN_SOURCE' in os.environ:
@@ -55,5 +56,6 @@ if __name__ == '__main__':
     create_logger(log_level, "blueman-sendto", syslog=args.syslog)
 
     set_proc_title()
+
     SendTo(args)
     Gtk.main()

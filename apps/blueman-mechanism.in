@@ -5,6 +5,8 @@ import sys
 import logging
 import gettext
 
+from gi.events import GLibEventLoopPolicy
+
 from blueman.main.MechanismApplication import MechanismApplication
 
 # support running uninstalled
@@ -68,5 +70,7 @@ logging.info("Starting blueman-mechanism")
 os.environ["PATH"] = "/usr/bin:/bin:/usr/sbin:/sbin"
 
 set_proc_title()
+
 app = MechanismApplication(args.stoptimer)
-app.run()
+with GLibEventLoopPolicy():
+    app.run()
