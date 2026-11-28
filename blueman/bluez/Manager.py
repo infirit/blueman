@@ -1,7 +1,7 @@
 import logging
 from collections.abc import Callable
 
-from gi.repository import GObject, Gio
+from gi.repository import GObject, Gio, GLib
 
 from blueman.bluez.Adapter import Adapter
 from blueman.bluez.Device import Device
@@ -18,6 +18,7 @@ class Manager(GObject.GObject, metaclass=SingletonGObjectMeta):
         'device-removed': (GObject.SignalFlags.NO_HOOKS, None, (str,)),
         'battery-created': (GObject.SignalFlags.NO_HOOKS, None, (str,)),
         'battery-removed': (GObject.SignalFlags.NO_HOOKS, None, (str,)),
+        'property-changed': (GObject.SignalFlags.NO_HOOKS, None, (str, str, str, object)),
     }
 
     connect_signal = GObject.GObject.connect
@@ -27,9 +28,13 @@ class Manager(GObject.GObject, metaclass=SingletonGObjectMeta):
 
     def __init__(self) -> None:
         super().__init__()
+        self._property_signal_handles: dict[tuple[str, str], int] = {}
         self._object_manager = Gio.DBusObjectManagerClient.new_for_bus_sync(
             Gio.BusType.SYSTEM, Gio.DBusObjectManagerClientFlags.DO_NOT_AUTO_START,
             self.__bus_name, '/', None, None, None)
+
+        for dbus_object in self._object_manager.get_objects():
+            self._attach_object(dbus_object)
 
         self._object_manager.connect("object-added", self._on_object_added)
         self._object_manager.connect("object-removed", self._on_object_removed)
@@ -57,6 +62,8 @@ class Manager(GObject.GObject, metaclass=SingletonGObjectMeta):
             logging.debug(f"Battery1: {object_path}")
             self.emit('battery-created', object_path)
 
+        self._attach_object(dbus_object)
+
     def _on_object_removed(self, _object_manager: Gio.DBusObjectManager, dbus_object: Gio.DBusObject) -> None:
         device_proxy = dbus_object.get_interface('org.bluez.Device1')
         adapter_proxy = dbus_object.get_interface('org.bluez.Adapter1')
@@ -72,13 +79,18 @@ class Manager(GObject.GObject, metaclass=SingletonGObjectMeta):
             logging.debug(object_path)
             self.emit('device-removed', object_path)
 
+        self._detach_object(dbus_object)
+
     def _on_interface_added(self, _object_manager: Gio.DBusObjectManager, dbus_object: Gio.DBusObject,
-                            _dbus_interface: Gio.DBusInterface) -> None:
+                            dbus_interface: Gio.DBusInterface) -> None:
         object_path = dbus_object.get_object_path()
         battery = dbus_object.get_interface("org.bluez.Battery1")
         if battery is not None:
             logging.debug(f"Battery1 added to {object_path}")
             self.emit('battery-created', object_path)
+
+        if isinstance(dbus_object, Gio.DBusObjectProxy):
+            self._attach_interface(dbus_object, dbus_interface)
 
     def _on_interface_removed(self, _object_manager: Gio.DBusObjectManager, dbus_object: Gio.DBusObject,
                               _dbus_interface: Gio.DBusInterface) -> None:
@@ -87,6 +99,57 @@ class Manager(GObject.GObject, metaclass=SingletonGObjectMeta):
         if battery is not None:
             logging.debug(f"Battery1 removed from {object_path}")
             self.emit('battery-removed', object_path)
+
+    def _attach_object(self, dbus_object: Gio.DBusObject) -> None:
+        if not isinstance(dbus_object, Gio.DBusObjectProxy):
+            return
+        for iface in dbus_object.get_interfaces():
+            interface_name = iface.get_interface_name()
+            if interface_name in ("org.freedesktop.DBus.Properties", "org.freedesktop.DBus.Introspectable"):
+                continue
+
+            self._attach_interface(dbus_object, iface)
+
+    def _attach_interface(self, _object_proxy: Gio.DBusObjectProxy, iface: Gio.DBusInterface) -> None:
+        if not isinstance(iface, Gio.DBusProxy):
+            return
+
+        interface_name = iface.get_interface_name()
+        object_path = iface.get_object_path()
+        if (object_path, interface_name) in self._property_signal_handles:
+            return
+
+        sig_id = iface.connect("g-properties-changed", self._on_properties_changed)
+        logging.debug(f"Attaching {interface_name} for {object_path}")
+        self._property_signal_handles[(object_path, interface_name)] = sig_id
+
+    def _detach_object(self, dbus_object: Gio.DBusObject) -> None:
+        if not isinstance(dbus_object, Gio.DBusObjectProxy):
+            return
+
+        for iface in dbus_object.get_interfaces():
+            if iface.get_interface_name() in ("org.freedesktop.DBus.Properties", "org.freedesktop.DBus.Introspectable"):
+                return
+            self._detach_interface(dbus_object, iface)
+
+    def _detach_interface(self, _object_proxy: Gio.DBusObjectProxy, iface: Gio.DBusInterface) -> None:
+        if not isinstance(iface, Gio.DBusProxy):
+            return
+        interface_name = iface.get_interface_name()
+        object_path = iface.get_object_path()
+        logging.debug(f"Detaching {interface_name} for {object_path}")
+        # the Gio.DBusProxy is the same object we connected to
+        sig_id = self._property_signal_handles.pop((object_path, interface_name))
+        iface.disconnect(sig_id)
+
+    def _on_properties_changed(self, iface: Gio.DBusProxy, changed: GLib.Variant, invalidated: list[str]) -> None:
+        changed_properties = changed.unpack()
+        interface_name = iface.get_interface_name()
+        object_path = iface.get_object_path()
+
+        for key in list(changed_properties) + invalidated:
+            logging.debug(f"{interface_name} | {key} | {changed_properties.get(key, None)}")
+            self.emit("property-changed", object_path, interface_name, key, changed_properties.get(key, None))
 
     def get_adapters(self) -> list[Adapter]:
         paths = self.get_adapter_paths()
