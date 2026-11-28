@@ -52,8 +52,8 @@ class ConnectionNotifier(AppletPlugin):
                         transient=True,
                     ).show()
         if interface_name == "org.bluez.Battery1":
-            notification = self._notifications.pop(object_path, None)
-            if notification:
+            if object_path in self._notifications:
+                notification = self._notifications.pop(object_path)
                 try:
                     notification.set_message(f"{_('Connected')} {value}%")
                     notification.set_notification_icon("battery")
