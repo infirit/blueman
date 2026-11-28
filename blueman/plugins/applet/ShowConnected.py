@@ -7,8 +7,8 @@ from gi.repository import GLib
 
 from blueman.bluez.Battery import Battery
 from blueman.bluez.Device import Device
+from blueman.bluez.Manager import Manager
 from blueman.bluez.errors import BluezDBusException
-from blueman.main.BatteryWatcher import BatteryWatcher
 from blueman.plugins.AppletPlugin import AppletPlugin
 
 from blueman.plugins.applet.StatusIcon import StatusIconProvider
@@ -22,6 +22,8 @@ class ShowConnected(AppletPlugin, StatusIconProvider):
     __description__ = _("Adds an indication on the status icon when Bluetooth is active and shows the "
                         "connections in the tooltip.")
 
+    _manager: Manager
+
     def on_load(self) -> None:
         self._connections: set[ObjectPath] = set()
         self.active = False
@@ -29,7 +31,9 @@ class ShowConnected(AppletPlugin, StatusIconProvider):
         self._handlers: list[int] = []
         self._handlers.append(self.parent.Plugins.connect('plugin-loaded', self._on_plugins_changed))
         self._handlers.append(self.parent.Plugins.connect('plugin-unloaded', self._on_plugins_changed))
-        self._battery_watcher = BatteryWatcher(lambda *args: self.update_statusicon())
+
+        self._manager = Manager()
+        self._manager.connect_signal("property-changed", self._on_property_changed)
 
     def on_unload(self) -> None:
         self.parent.Plugins.StatusIcon.set_tooltip_text(None)
@@ -38,7 +42,7 @@ class ShowConnected(AppletPlugin, StatusIconProvider):
         for handler in self._handlers:
             self.parent.Plugins.disconnect(handler)
         self._handlers = []
-        del self._battery_watcher
+        del self._manager
 
     def on_status_icon_query_icon(self) -> str | None:
         if self._connections:
@@ -92,6 +96,17 @@ class ShowConnected(AppletPlugin, StatusIconProvider):
                 GLib.timeout_add(1000, self.enumerate_connections)
         else:
             self._connections = set()
+            self.update_statusicon()
+
+    def _on_property_changed(
+            self,
+            _manager: Manager,
+            _object_path: ObjectPath,
+            interface_name: str,
+            _key: str,
+            _value: Any
+    ) -> None:
+        if interface_name == "org.bluez.Battery1":
             self.update_statusicon()
 
     def on_device_property_changed(self, path: ObjectPath, key: str, value: Any) -> None:

@@ -9,8 +9,8 @@ from blueman.bluemantyping import BtAddress
 from blueman.bluemantyping import ObjectPath
 from blueman.Functions import create_menuitem, e_
 from blueman.bluez.Adapter import Adapter
-from blueman.bluez.Network import AnyNetwork
-from blueman.bluez.Device import AnyDevice, Device
+from blueman.bluez.Device import Device
+from blueman.bluez.Manager import Manager
 from blueman.config.AutoConnectConfig import AutoConnectConfig
 from blueman.gui.manager.ManagerProgressbar import ManagerProgressbar
 from blueman.main.Builder import Builder
@@ -72,18 +72,14 @@ class ManagerDeviceMenu(Gtk.Menu):
         super().__init__()
         self.set_name("ManagerDeviceMenu")
         self.Blueman = blueman
+        self.bluez_manager = Manager()
+        self.bluez_manager.connect("property-changed", self._on_property_changed)
 
         self.is_popup = False
 
         self._device_property_changed_signal = self.Blueman.List.connect("device-property-changed",
                                                                          self.on_device_property_changed)
         ManagerDeviceMenu.__instances__.append(self)
-
-        self._any_network = AnyNetwork()
-        self._any_network.connect_signal('property-changed', self._on_service_property_changed)
-
-        self._any_device = AnyDevice()
-        self._any_device.connect_signal('property-changed', self._on_service_property_changed)
 
         try:
             self._appl: AppletService | None = AppletService()
@@ -133,9 +129,15 @@ class ManagerDeviceMenu(Gtk.Menu):
             if inst.SelectedDevice == self.SelectedDevice and not (inst.is_popup and not inst.props.visible):
                 inst.generate()
 
-    def _on_service_property_changed(self, _service: AnyNetwork | AnyDevice, key: str, _value: object,
-                                     _path: str) -> None:
-        if key == "Connected":
+    def _on_property_changed(
+            self,
+            _manager: Manager,
+            _object_path: ObjectPath,
+            interface_name: str,
+            key: str,
+            _value: object
+    ) -> None:
+        if interface_name in ("org.bluez.Network1", "org.bluez.Device1") and key == "Connected":
             self.generate()
 
     GENERIC_CONNECT = "00000000-0000-0000-0000-000000000000"

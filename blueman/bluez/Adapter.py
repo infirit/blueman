@@ -3,7 +3,6 @@ from blueman.bluemantyping import ObjectPath
 
 from gi.repository import GLib
 
-from blueman.bluez.AnyBase import AnyBase
 from blueman.bluez.Base import Base
 from blueman.bluez.Device import Device
 from blueman.bluez.errors import BluezDBusException
@@ -31,8 +30,3 @@ class Adapter(Base):
 
     def set_name(self, name: str) -> None:
         self.set('Alias', name)
-
-
-class AnyAdapter(AnyBase):
-    def __init__(self) -> None:
-        super().__init__('org.bluez.Adapter1')

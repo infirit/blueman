@@ -2,7 +2,6 @@ from collections.abc import Callable
 from blueman.bluemantyping import ObjectPath
 
 from blueman.bluez.Base import Base
-from blueman.bluez.AnyBase import AnyBase
 from gi.repository import GLib
 
 from blueman.bluez.errors import BluezDBusException
@@ -29,8 +28,3 @@ class Network(Base):
         error_handler: Callable[[BluezDBusException], None] | None = None,
     ) -> None:
         self._call('Disconnect', reply_handler=reply_handler, error_handler=error_handler)
-
-
-class AnyNetwork(AnyBase):
-    def __init__(self) -> None:
-        super().__init__('org.bluez.Network1')

@@ -5,7 +5,6 @@ blueman_PYTHON =				\
 	__init__.py					\
 	Adapter.py					\
 	AgentManager.py				\
-	AnyBase.py					\
 	Base.py						\
 	Battery.py				\
 	Device.py					\

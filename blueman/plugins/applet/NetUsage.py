@@ -9,7 +9,7 @@ from blueman.Functions import *
 from blueman.main.Builder import Builder
 from blueman.plugins.AppletPlugin import AppletPlugin
 from blueman.bluez.Device import Device
-from blueman.bluez.Network import AnyNetwork
+from blueman.bluez.Manager import Manager
 from gi.repository import GObject
 from gi.repository import GLib
 from gi.repository import Gio
@@ -297,28 +297,38 @@ class NetUsage(AppletPlugin, GObject.GObject, PPPConnectedListener):
         'stats': (GObject.SignalFlags.NO_HOOKS, None, (Monitor, int, int)),
     }
 
-    _any_network = None
+    _manager: Manager | None = None
 
     def on_load(self) -> None:
         GObject.GObject.__init__(self)
         self.monitors: list[Monitor] = []
 
-        self._any_network = AnyNetwork()
-        self._any_network.connect_signal('property-changed', self._on_network_property_changed)
+        self._manager = Manager()
+        self._manager.connect_signal("property-changed", self._on_property_changed)
 
         self.parent.Plugins.Menu.add(self, 84, text=_("Network _Usage"), icon_name="network-wireless-symbolic",
                                      tooltip=_("Shows network traffic usage"), callback=self.activate_ui)
 
-    def _on_network_property_changed(self, _network: AnyNetwork, key: str, value: Any, path: ObjectPath) -> None:
+    def _on_property_changed(
+            self,
+            _manager: Manager,
+            object_path: ObjectPath,
+            interface_name: str,
+            key: str,
+            value: Any
+    ) -> None:
+        if interface_name != "org.bluez.Network1":
+            return
+
         if key == "Interface" and value != "":
-            d = Device(obj_path=path)
+            d = Device(obj_path=object_path)
             self.monitor_interface(d, value)
 
     def activate_ui(self) -> None:
         Dialog(self)
 
     def on_unload(self) -> None:
-        del self._any_network
+        del self._manager
         self.parent.Plugins.Menu.unregister(self)
 
     def monitor_interface(self, device: Device, interface: str) -> None:

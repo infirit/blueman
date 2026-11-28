@@ -2,7 +2,6 @@ from collections.abc import Callable
 from blueman.bluemantyping import ObjectPath
 
 from blueman.bluez.Base import Base
-from blueman.bluez.AnyBase import AnyBase
 from blueman.bluez.errors import BluezDBusException
 
 
@@ -37,8 +36,3 @@ class Device(Base):
     def display_name(self) -> str:
         alias: str = self["Alias"]
         return alias.strip()
-
-
-class AnyDevice(AnyBase):
-    def __init__(self) -> None:
-        super().__init__('org.bluez.Device1')
