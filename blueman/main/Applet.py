@@ -4,13 +4,11 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import Gio, GLib, Gtk
 import logging
 import signal
-from typing import Any, cast
+from typing import cast
 from blueman.bluemantyping import ObjectPath
 
 from blueman.Functions import *
 from blueman.bluez.Manager import Manager
-from blueman.bluez.Adapter import AnyAdapter
-from blueman.bluez.Device import AnyDevice
 import blueman.plugins.applet
 from blueman.main.PluginManager import PersistentPluginManager
 from blueman.plugins.AppletPlugin import AppletPlugin
@@ -54,12 +52,7 @@ class BluemanApplet(Gtk.Application):
             plugin.on_plugins_loaded()
 
         self.Manager.watch_name_owner(self._on_dbus_name_appeared, self._on_dbus_name_vanished)
-
-        self._any_adapter = AnyAdapter()
-        self._any_adapter.connect_signal('property-changed', self._on_adapter_property_changed)
-
-        self._any_device = AnyDevice()
-        self._any_device.connect_signal('property-changed', self._on_device_property_changed)
+        self.Manager.connect("property-changed", self._on_property_changed)
 
     def do_startup(self) -> None:
         Gtk.Application.do_startup(self)
@@ -89,13 +82,24 @@ class BluemanApplet(Gtk.Application):
         for plugin in self.Plugins.get_loaded_plugins(AppletPlugin):
             plugin.on_manager_state_changed(self.manager_state)
 
-    def _on_adapter_property_changed(self, _adapter: AnyAdapter, key: str, value: Any, path: ObjectPath) -> None:
-        for plugin in self.Plugins.get_loaded_plugins(AppletPlugin):
-            plugin.on_adapter_property_changed(path, key, value)
+    def _on_property_changed(
+            self,
+            _manager: Manager,
+            object_path: ObjectPath,
+            interface_name: str,
+            key: str,
+            value: object
+    ) -> None:
+        if interface_name == "org.bluez.Device1":
+            method_name = "on_device_property_changed"
+        elif interface_name == "org.bluez.Adapter1":
+            method_name = "on_adapter_property_changed"
+        else:
+            method_name = None
 
-    def _on_device_property_changed(self, _device: AnyDevice, key: str, value: Any, path: ObjectPath) -> None:
-        for plugin in self.Plugins.get_loaded_plugins(AppletPlugin):
-            plugin.on_device_property_changed(path, key, value)
+        if method_name is not None:
+            for plugin in self.Plugins.get_loaded_plugins(AppletPlugin):
+                getattr(plugin, method_name)(object_path, key, value)
 
     def on_adapter_added(self, _manager: Manager, path: ObjectPath) -> None:
         logging.info(f"Adapter added {path}")

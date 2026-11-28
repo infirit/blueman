@@ -1,11 +1,12 @@
 from gettext import gettext as _
 import logging
-from typing import Any
 from blueman.bluemantyping import ObjectPath
+from typing import Any
 
 from gi.repository import GLib
 
-from blueman.bluez.Network import AnyNetwork, Network
+from blueman.bluez.Manager import Manager
+from blueman.bluez.Network import Network
 from blueman.gui.Notification import Notification
 from blueman.plugins.AppletPlugin import AppletPlugin
 from blueman.main.DBusProxies import Mechanism
@@ -17,20 +18,30 @@ class DhcpClient(AppletPlugin):
     __author__ = "Walmis"
     __dbus_iface_name__ = "org.blueman.Applet.DhcpClient"
 
-    _any_network = None
+    _manager: Manager | None = None
 
     def on_load(self) -> None:
-        self._any_network = AnyNetwork()
-        self._any_network.connect_signal('property-changed', self._on_network_prop_changed)
+        self._manager = Manager()
+        self._manager.connect_signal("property-changed", self._on_property_changed)
 
         self.querying: list[str] = []
 
         self._add_dbus_method("DhcpClient", ("o",), "", self.dhcp_acquire)
 
     def on_unload(self) -> None:
-        del self._any_network
+        del self._manager
 
-    def _on_network_prop_changed(self, _network: AnyNetwork, key: str, value: Any, object_path: ObjectPath) -> None:
+    def _on_property_changed(
+            self,
+            _manager: Manager,
+            object_path: ObjectPath,
+            interface_name: str,
+            key: str,
+            value: Any
+    ) -> None:
+        if not interface_name == "org.bluez.Network1":
+            return
+
         if key == "Interface":
             if value != "":
                 self.dhcp_acquire(object_path)

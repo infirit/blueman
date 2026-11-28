@@ -6,13 +6,12 @@ import logging
 from argparse import Namespace
 from gettext import ngettext
 from collections.abc import Iterable, Sequence
-from typing import Any
 
-from blueman.bluez.Device import Device, AnyDevice
+from blueman.bluez.Device import Device
 from blueman.bluez.errors import BluezDBusException, DBusNoSuchAdapterError
 from blueman.main.Builder import Builder
 from blueman.bluemantyping import GSignals, ObjectPath
-from blueman.bluez.Adapter import Adapter, AnyAdapter
+from blueman.bluez.Adapter import Adapter
 from blueman.bluez.Manager import Manager
 from blueman.bluez.obex.ObjectPush import ObjectPush
 from blueman.bluez.obex.Manager import Manager as ObexManager
@@ -48,11 +47,7 @@ class SendTo:
         self._manager.connect_signal("adapter-removed", self.__on_manager_signal, "adapter-removed")
         self._manager.connect_signal("device-created", self.__on_manager_signal, "device-added")
         self._manager.connect_signal("device-removed", self.__on_manager_signal, "device-removed")
-
-        self.__any_adapter = AnyAdapter()
-        self.__any_adapter.connect_signal("property-changed", self.__on_adapter_property_changed)
-        self.__any_device = AnyDevice()
-        self.__any_device.connect_signal("property-changed", self.__on_device_property_changed)
+        self._manager.connect_signal("property-changed", self.__on_property_changed)
 
         adapter: Adapter | None = None
         adapters = manager.get_adapters()
@@ -123,17 +118,26 @@ class SendTo:
             case _:
                 raise ValueError(f"Unhandled signal {signal_name}")
 
-    def __on_adapter_property_changed(self, _: AnyAdapter, key: str, value: Any, _object_path: ObjectPath) -> None:
-        if key == "Discovering":
-            self._device_selector.set_discovering(value)
+    def __on_property_changed(
+            self,
+            _manager: Manager,
+            object_path: ObjectPath,
+            interface_name: str,
+            key: str,
+            value: object
+    ) -> None:
+        if interface_name == "org.bluez.Adapter1":
+            if key == "Discovering":
+                assert isinstance(value, bool)
+                self._device_selector.set_discovering(value)
 
-    def __on_device_property_changed(self, _: AnyDevice, key: str, value: Any, object_path: ObjectPath) -> None:
-        match key:
-            case "Alias":
-                self._device_selector.update_row(object_path, "description", value)
-            case "UUIDs":
-                show_warning = not self._has_objpush(object_path)
-                self._device_selector.update_row(object_path, "warning", show_warning)
+        if interface_name == "org.bluez.Device1":
+            match key:
+                case "Alias":
+                    self._device_selector.update_row(object_path, "description", value)
+                case "UUIDs":
+                    show_warning = not self._has_objpush(object_path)
+                    self._device_selector.update_row(object_path, "warning", show_warning)
 
     def _has_objpush(self, object_path: ObjectPath) -> bool:
         device = Device(obj_path=object_path)
@@ -153,8 +157,6 @@ class SendTo:
     def __cleanup(self) -> None:
         self._manager.destroy()
 
-        del self.__any_device
-        del self.__any_adapter
         del self._manager
 
     def do_send(self) -> None:

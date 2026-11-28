@@ -9,8 +9,9 @@ import logging
 
 from blueman.Functions import create_menuitem
 from blueman.Sdp import ServiceUUID
-from blueman.bluez.Device import Device, AnyDevice
+from blueman.bluez.Device import Device
 from blueman.bluez.errors import BluezDBusException
+from blueman.bluez.Manager import Manager
 from blueman.gui.manager.ManagerDeviceMenu import MenuItemsProvider, ManagerDeviceMenu, DeviceMenuItem
 from blueman.main.Builder import Builder
 
@@ -301,14 +302,14 @@ class InfoWindow(Gtk.ApplicationWindow):
 
 class Info(ManagerPlugin, MenuItemsProvider):
     _windows: dict[ObjectPath, InfoWindow] = {}
-    _any_device: AnyDevice
+    _manager: Manager
 
     def on_load(self) -> None:
-        self._any_device = AnyDevice()
-        self._any_device.connect_signal("property-changed", self.__update_item)
+        self._manager = Manager()
+        self._manager.connect_signal("property-changed", self._on_property_changed)
 
     def on_unload(self) -> None:
-        del self._any_device
+        del self._manager
 
     def create_item(self, property_name: str, object_path: ObjectPath, value: DevicePropertyTypes) -> InfoItem:
         description, item_value = self.format_property(property_name, value)
@@ -322,13 +323,24 @@ class Info(ManagerPlugin, MenuItemsProvider):
         )
         return item
 
-    def __update_item(self, _proxy: AnyDevice, prop: str, value: DevicePropertyTypes, object_path: ObjectPath) -> None:
-        logging.debug(f"Updating {prop} for {object_path}")
+    def _on_property_changed(
+            self,
+            _manager: Manager,
+            object_path: ObjectPath,
+            interface_name: str,
+            key: str,
+            value: Any
+    ) -> None:
+        if interface_name != "org.bluez.Device1":
+            return
+
+        logging.debug(f"Updating {key} for {object_path}")
+
         if object_path not in self._windows:
             return
 
-        if prop not in Properties:
-            logging.info(f"Skipping {prop}")
+        if key not in Properties:
+            logging.info(f"Skipping {key}")
             return
 
         info_window = self._windows.get(object_path, None)
@@ -336,23 +348,23 @@ class Info(ManagerPlugin, MenuItemsProvider):
             return
 
         # Simplest is to remove all UUID items and recreate them
-        if prop == "UUIDs":
-            info_window.remove_item_by_prop(prop)
+        if key == "UUIDs":
+            info_window.remove_item_by_prop(key)
 
-        item = info_window.find_item(prop)
+        item = info_window.find_item(key)
         if item is not None and value is None:
             info_window.remove_item(item)
             return
 
         if item is None:
             item = self.create_item(
-                property_name=prop,
+                property_name=key,
                 object_path=object_path,
                 value=value
             )
             info_window.add_item(item)
         else:
-            prop_label, value_label = self.format_property(prop, value)
+            prop_label, value_label = self.format_property(key, value)
             item.props.description = prop_label
             item.props.value = value_label
 

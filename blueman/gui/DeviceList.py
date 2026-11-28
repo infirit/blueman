@@ -7,8 +7,8 @@ from blueman.Functions import adapter_path_to_name
 from blueman.gui.GenericList import GenericList, ListDataDict
 from blueman.Constants import ICON_PATH
 from blueman.bluez.Manager import Manager
-from blueman.bluez.Device import Device, AnyDevice
-from blueman.bluez.Adapter import Adapter, AnyAdapter
+from blueman.bluez.Device import Device
+from blueman.bluez.Adapter import Adapter
 from blueman.bluez.errors import BluezDBusException
 
 from gi.repository import GObject
@@ -60,9 +60,7 @@ class DeviceList(GenericList):
                                                                  'device-created'))
         self._managerhandlers.append(self.manager.connect_signal('device-removed', self.__on_manager_signal,
                                                                  'device-removed'))
-
-        self.any_device = AnyDevice()
-        self._anydevhandler = self.any_device.connect_signal("property-changed", self._on_device_property_changed)
+        self._managerhandlers.append(self.manager.connect_signal('property-changed', self._on_device_property_changed))
 
         self.__discovery_time: float = 0
         self.__adapter_path: ObjectPath | None = None
@@ -80,8 +78,6 @@ class DeviceList(GenericList):
         self.set_name("DeviceList")
 
         self.set_adapter(adapter_name)
-        self._any_adapter = AnyAdapter()
-        self._anyadapterhandler = self._any_adapter.connect_signal("property-changed", self._on_property_changed)
 
         self._selectionhandler = self.selection.connect('changed', self.on_selection_changed)
 
@@ -91,8 +87,6 @@ class DeviceList(GenericList):
         self.icon_theme.connect("changed", self.on_icon_theme_changed)
 
     def destroy(self) -> None:
-        self.any_device.disconnect(self._anydevhandler)
-        self._any_adapter.disconnect(self._anyadapterhandler)
         self.selection.disconnect(self._selectionhandler)
         for handler in self._managerhandlers:
             self.manager.disconnect(handler)
@@ -126,23 +120,30 @@ class DeviceList(GenericList):
             dev = row["device"]
             self.emit("device-selected", dev, tree_iter)
 
-    def _on_property_changed(self, _adapter: AnyAdapter, key: str, value: object, path: ObjectPath) -> None:
-        if not self.Adapter or self.Adapter.get_object_path() != path:
-            return
+    def _on_device_property_changed(
+            self,
+            _manager: Manager,
+            object_path: ObjectPath,
+            interface_name: str,
+            key: str,
+            value: object
+    ) -> None:
+        if interface_name == "org.bluez.Device1":
+            tree_iter = self.find_device_by_path(object_path)
 
-        if key == "Discovering" and not value:
-            self.discovering = False
+            if tree_iter is not None:
+                dev = self.get(tree_iter, "device")["device"]
+                self.row_update_event(tree_iter, key, value)
 
-        self.emit("adapter-property-changed", self.Adapter, (key, value))
+                self.emit("device-property-changed", dev, tree_iter, (key, value))
+        if interface_name == "org.bluez.Adapter1":
+            if not self.Adapter or self.Adapter.get_object_path() != object_path:
+                return
 
-    def _on_device_property_changed(self, _device: AnyDevice, key: str, value: object, path: ObjectPath) -> None:
-        tree_iter = self.find_device_by_path(path)
+            if key == "Discovering" and not value:
+                self.discovering = False
 
-        if tree_iter is not None:
-            dev = self.get(tree_iter, "device")["device"]
-            self.row_update_event(tree_iter, key, value)
-
-            self.emit("device-property-changed", dev, tree_iter, (key, value))
+            self.emit("adapter-property-changed", self.Adapter, (key, value))
 
     # Override when subclassing
     def on_icon_theme_changed(self, _icon_them: Gtk.IconTheme) -> None:
