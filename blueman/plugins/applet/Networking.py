@@ -1,4 +1,5 @@
 from gettext import gettext as _
+from typing import Any
 from blueman.bluemantyping import ObjectPath
 
 from gi.repository import GLib
@@ -18,13 +19,34 @@ class Networking(AppletPlugin):
     __description__ = _("Manages local network services, like NAP bridges")
     __author__ = "Walmis"
 
+    __gsettings__ = {
+        "schema": "org.blueman.network",
+        "path": None
+    }
+
+    __options__ = {
+        "nap-enable": {
+            "type": bool,
+            "default": False
+        },
+        "dhcp-handler": {
+            "type": str,
+            "default": None,
+        },
+        "ip4-address": {
+            "type": str,
+            "default": None,
+        },
+        "ip4-netmask": {
+            "type": str,
+            "default": None,
+        }
+    }
+
     _dns_server_provider: DNSServerProvider | None = None
 
     def on_load(self) -> None:
         self._registered: dict[ObjectPath, bool] = {}
-
-        self.Config = Gio.Settings(schema_id="org.blueman.network")
-        self.Config.connect("changed", self.on_config_changed)
 
         self._apply_nap_settings()
 
@@ -36,7 +58,7 @@ class Networking(AppletPlugin):
             self.update_status()
 
     def _apply_nap_settings(self) -> None:
-        if not self.Config["nap-enable"] or self.Config["ip4-address"] is None:
+        if not self.get_option("nap-enable") or self.get_option("ip4-address") is None:
             return
 
         def reply(_obj: Mechanism, _result: None, _user_data: None) -> None:
@@ -52,8 +74,8 @@ class Networking(AppletPlugin):
             d.destroy()
 
         m = Mechanism()
-        m.EnableNetwork('(sssb)', self.Config["ip4-address"], self.Config["ip4-netmask"], self.Config["dhcp-handler"],
-                        False, result_handler=reply, error_handler=err)
+        m.EnableNetwork('(sssb)', self.get_option("ip4-address"), self.get_option("ip4-netmask"),
+                        self.get_option("dhcp-handler"), False, result_handler=reply, error_handler=err)
 
     def on_unload(self) -> None:
         for adapter_path in self._registered:
@@ -61,18 +83,18 @@ class Networking(AppletPlugin):
             s.unregister("nap")
 
         self._registered = {}
-        del self.Config
         del self._dns_server_provider
 
     def on_adapter_added(self, path: str) -> None:
         self.update_status()
 
     def update_status(self) -> None:
-        self.set_nap(self.Config["nap-enable"])
+        self.set_nap(self.get_option("nap-enable"))
 
-    def on_config_changed(self, config: Gio.Settings, key: str) -> None:
+    def option_changed(self, key: str, value: Any) -> None:
         if key == "nap-enable":
-            self.set_nap(config[key])
+            self.set_nap(self.get_option(key))
+
 
     def set_nap(self, on: bool) -> None:
         logging.info(f"set nap {on}")
