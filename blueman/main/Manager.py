@@ -4,6 +4,7 @@ from gettext import gettext as _
 from typing import Any
 from collections.abc import Callable
 
+from blueman.bluemantyping import ObjectPath
 from blueman.bluez.Adapter import Adapter
 from blueman.bluez.Device import Device
 from blueman.bluez.Manager import Manager
@@ -36,6 +37,7 @@ from gi.repository import Gtk, Gio, Gdk, GLib
 
 class Blueman(Gtk.Application):
     window: Gtk.ApplicationWindow | None
+    BlueZManager: Manager
 
     def __init__(self) -> None:
         super().__init__(application_id="org.blueman.Manager")
@@ -101,7 +103,9 @@ class Blueman(Gtk.Application):
         bt_status_action.connect("change-state", self._on_bt_state_changed)
         self.add_action(bt_status_action)
 
-        Manager.watch_name_owner(self.on_dbus_name_appeared, self.on_dbus_name_vanished)
+        self.BlueZManager = Manager()
+        self.BlueZManager.connect("property-changed", self._on_property_changed)
+        self.BlueZManager.watch_name_owner(self.on_dbus_name_appeared, self.on_dbus_name_vanished)
 
     def do_shutdown(self) -> None:
         Gtk.Application.do_shutdown(self)
@@ -184,6 +188,17 @@ class Blueman(Gtk.Application):
 
         # FIXME ui can handle BlueZ start/stop but we should inform user
         self.quit()
+
+    def _on_property_changed(
+            self,
+            _manager: Manager,
+            object_path: ObjectPath,
+            interface_name: str,
+            key: str,
+            value: object
+    ) -> None:
+        for plugin in self.Plugins.get_loaded_plugins(ManagerPlugin):
+            plugin.on_bluez_property_changed(object_path, interface_name, key, value)
 
     def _on_bt_state_changed(self, action: Gio.SimpleAction, state_variant: GLib.Variant) -> None:
         action.set_state(state_variant)

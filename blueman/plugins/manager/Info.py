@@ -304,10 +304,6 @@ class Info(ManagerPlugin, MenuItemsProvider):
     _windows: dict[ObjectPath, InfoWindow] = {}
     _manager: Manager
 
-    def on_load(self) -> None:
-        self._manager = Manager()
-        self._manager.connect_signal("property-changed", self._on_property_changed)
-
     def on_unload(self) -> None:
         del self._manager
 
@@ -323,9 +319,8 @@ class Info(ManagerPlugin, MenuItemsProvider):
         )
         return item
 
-    def _on_property_changed(
+    def on_bluez_property_changed(
             self,
-            _manager: Manager,
             object_path: ObjectPath,
             interface_name: str,
             key: str,
