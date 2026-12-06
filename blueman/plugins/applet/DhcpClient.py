@@ -18,33 +18,16 @@ class DhcpClient(AppletPlugin):
     __author__ = "Walmis"
     __dbus_iface_name__ = "org.blueman.Applet.DhcpClient"
 
-    _manager: Manager | None = None
-
     def on_load(self) -> None:
-        self._manager = Manager()
-        self._manager.connect_signal("property-changed", self._on_property_changed)
-
         self.querying: list[str] = []
 
         self._add_dbus_method("DhcpClient", ("o",), "", self.dhcp_acquire)
 
-    def on_unload(self) -> None:
-        del self._manager
-
-    def _on_property_changed(
-            self,
-            _manager: Manager,
-            object_path: ObjectPath,
-            interface_name: str,
-            key: str,
-            value: Any
-    ) -> None:
-        if not interface_name == "org.bluez.Network1":
-            return
-
-        if key == "Interface":
-            if value != "":
-                self.dhcp_acquire(object_path)
+    def on_bluez_property_changed(self, object_path: ObjectPath, interface_name: str, key: str, value: Any) -> None:
+        if interface_name == "org.bluez.Network1":
+            if key == "Interface":
+                if value != "":
+                    self.dhcp_acquire(object_path)
 
     def dhcp_acquire(self, object_path: ObjectPath) -> None:
         device = Network(obj_path=object_path)["Interface"]

@@ -3,6 +3,7 @@ from typing import Any, TYPE_CHECKING, cast
 from collections.abc import Callable
 
 from blueman.plugins.AppletPlugin import AppletPlugin
+from blueman.bluemantyping import ObjectPath
 
 if TYPE_CHECKING:
     from blueman.main.Applet import BluemanApplet
@@ -30,10 +31,11 @@ class DisconnectItems(AppletPlugin):
         self._menu.unregister(self)
         self._render()
 
-    def on_device_property_changed(self, path: str, key: str, value: Any) -> None:
-        if key == "Connected":
-            self._menu.unregister(self)
-            self._render()
+    def on_bluez_property_changed(self, object_path: ObjectPath, interface_name: str, key: str, value: Any) -> None:
+        if interface_name == "org.bluez.Device1":
+            if key == "Connected":
+                self._menu.unregister(self)
+                self._render()
 
     def _render(self) -> None:
         for idx, device in enumerate(self.parent.Manager.get_devices()):

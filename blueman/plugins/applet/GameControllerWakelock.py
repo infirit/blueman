@@ -41,15 +41,16 @@ class GameControllerWakelock(AppletPlugin):
             self.wake_lock = 1
             self.xdg_screensaver("resume")
 
-    def on_device_property_changed(self, path: ObjectPath, key: str, value: Any) -> None:
-        if key == "Connected":
-            klass = Device(obj_path=path)["Class"] & 0x1fff
+    def on_bluez_property_changed(self, object_path: ObjectPath, interface_name: str, key: str, value: Any) -> None:
+        if interface_name == "org.bluez.Device1":
+            if key == "Connected":
+                klass = Device(obj_path=object_path)["Class"] & 0x1fff
 
-            if klass == 0x504 or klass == 0x508:
-                if value:
-                    self.xdg_screensaver("suspend")
-                else:
-                    self.xdg_screensaver("resume")
+                if klass == 0x504 or klass == 0x508:
+                    if value:
+                        self.xdg_screensaver("suspend")
+                    else:
+                        self.xdg_screensaver("resume")
 
     def xdg_screensaver(self, action: str) -> None:
         command = f"xdg-screensaver {action} {self.root_window_id}"

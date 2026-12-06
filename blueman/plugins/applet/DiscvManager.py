@@ -90,8 +90,11 @@ class DiscvManager(AppletPlugin):
             self.init_adapter()
             self.update_menuitems()
 
-    def on_adapter_property_changed(self, path: str, key: str, value: Any) -> None:
-        if self.adapter and path == self.adapter.get_object_path():
+    def on_bluez_property_changed(self, object_path: str, interface_name: str, key: str, value: Any) -> None:
+        if interface_name != "org.bluez.Device1":
+            return
+
+        if self.adapter and object_path == self.adapter.get_object_path():
             logging.debug(f"prop {key} {value}")
             if key == "DiscoverableTimeout":
                 if value == 0:  # always visible
