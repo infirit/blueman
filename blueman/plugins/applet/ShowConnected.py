@@ -32,9 +32,6 @@ class ShowConnected(AppletPlugin, StatusIconProvider):
         self._handlers.append(self.parent.Plugins.connect('plugin-loaded', self._on_plugins_changed))
         self._handlers.append(self.parent.Plugins.connect('plugin-unloaded', self._on_plugins_changed))
 
-        self._manager = Manager()
-        self._manager.connect_signal("property-changed", self._on_property_changed)
-
     def on_unload(self) -> None:
         self.parent.Plugins.StatusIcon.set_tooltip_text(None)
         self._connections = set()
@@ -98,27 +95,25 @@ class ShowConnected(AppletPlugin, StatusIconProvider):
             self._connections = set()
             self.update_statusicon()
 
-    def _on_property_changed(
+    def _on_bluez_property_changed(
             self,
             _manager: Manager,
-            _object_path: ObjectPath,
+            object_path: ObjectPath,
             interface_name: str,
-            _key: str,
-            _value: Any
+            key: str,
+            value: Any
     ) -> None:
-        if interface_name == "org.bluez.Battery1":
-            self.update_statusicon()
+        if interface_name == "org.bluez.Device1":
+            if key == "Connected":
+                if value:
+                    self._connections.add(object_path)
+                else:
+                    self._connections.discard(object_path)
 
-    def on_device_property_changed(self, path: ObjectPath, key: str, value: Any) -> None:
-        if key == "Connected":
-            if value:
-                self._connections.add(path)
-            else:
-                self._connections.discard(path)
+                if (self._connections and not self.active) or (not self._connections and self.active):
+                    self.parent.Plugins.StatusIcon.icon_should_change()
 
-            if (self._connections and not self.active) or (not self._connections and self.active):
-                self.parent.Plugins.StatusIcon.icon_should_change()
-
+        if interface_name in ("org.bluez.Device1", "org.bluez.Battery1"):
             self.update_statusicon()
 
     def on_adapter_added(self, _path: str) -> None:

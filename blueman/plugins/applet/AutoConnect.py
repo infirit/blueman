@@ -60,12 +60,13 @@ class AutoConnect(AppletPlugin):
         if key == "interval":
             self.start_timer()
 
-    def on_adapter_property_changed(self, path: ObjectPath, key: str, value: Any) -> None:
-        if key == "Powered":
-            if any(adapter["Powered"] for adapter in self.parent.Manager.get_adapters()):
-                self.start_timer()
-            else:
-                self.stop_timer()
+    def on_bluez_property_changed(self, object_path: ObjectPath, interface_name: str, key: str, value: Any) -> None:
+        if interface_name == "org.bluez.Device1":
+            if key == "Powered":
+                if any(adapter["Powered"] for adapter in self.parent.Manager.get_adapters()):
+                    self.start_timer()
+                else:
+                    self.stop_timer()
 
     def start_timer(self) -> None:
         if not self.__applet.manager_state:

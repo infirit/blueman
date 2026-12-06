@@ -52,11 +52,12 @@ class SerialManager(AppletPlugin, RFCOMMConnectedListener):
         for bdaddr in self.scripts:
             self.terminate_all_scripts(bdaddr)
 
-    def on_device_property_changed(self, path: ObjectPath, key: str, value: Any) -> None:
-        if key == "Connected" and not value:
-            device = Device(obj_path=path)
-            self.terminate_all_scripts(device["Address"])
-            self.on_device_disconnect(device)
+    def on_bluez_property_changed(self, object_path: ObjectPath, interface_name: str, key: str, value: Any) -> None:
+        if interface_name == "org.bluez.Device1":
+            if key == "Connected" and not value:
+                device = Device(obj_path=object_path)
+                self.terminate_all_scripts(device["Address"])
+                self.on_device_disconnect(device)
 
     def on_rfcomm_connected(self, service: SerialService, port: str) -> None:
         device = service.device

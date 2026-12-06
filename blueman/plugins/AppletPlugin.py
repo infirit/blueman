@@ -106,3 +106,7 @@ class AppletPlugin(BasePlugin):
     # notify when all plugins finished loading
     def on_plugins_loaded(self) -> None:
         pass
+
+    def on_bluez_property_changed(self, object_path: ObjectPath, interface_name: str, key: str, value: Any) -> None:
+        """Run when a property changes of bluez dbus object."""
+        pass

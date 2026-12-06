@@ -90,16 +90,8 @@ class BluemanApplet(Gtk.Application):
             key: str,
             value: object
     ) -> None:
-        if interface_name == "org.bluez.Device1":
-            method_name = "on_device_property_changed"
-        elif interface_name == "org.bluez.Adapter1":
-            method_name = "on_adapter_property_changed"
-        else:
-            method_name = None
-
-        if method_name is not None:
-            for plugin in self.Plugins.get_loaded_plugins(AppletPlugin):
-                getattr(plugin, method_name)(object_path, key, value)
+        for plugin in self.Plugins.get_loaded_plugins(AppletPlugin):
+            plugin.on_bluez_property_changed(object_path, interface_name, key, value)
 
     def on_adapter_added(self, _manager: Manager, path: ObjectPath) -> None:
         logging.info(f"Adapter added {path}")
