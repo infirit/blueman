@@ -21,7 +21,7 @@ from blueman.main.Adapter import BluemanAdapters
 
 
 if __name__ == '__main__':
-    parser = parser = create_parser()
+    parser = create_parser()
     parser.add_argument("--socket-id", dest="socket_id", action="store", type=int, metavar="ID")
     parser.add_argument("adapter", nargs="?", metavar="ADAPTER NAME")
     args = parser.parse_args()
@@ -43,6 +43,6 @@ if __name__ == '__main__':
 
     set_proc_title()
 
-    app = blueman_adapters = BluemanAdapters(args.adapter, args.socket_id)
+    app = BluemanAdapters(args.adapter, args.socket_id)
     with GLibEventLoopPolicy():
         app.run()
